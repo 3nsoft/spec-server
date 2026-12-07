@@ -294,7 +294,7 @@ export interface MsgRetrieval {
 }
 
 export function makeRecipients(
-	rootFolder: string,
+	rootFolder: string, maxMainObjSizeToPackInEvent: number,
 	writeBufferSize?: string|number, readBufferSize?: string|number
 ): Recipients {
 
@@ -317,7 +317,10 @@ export function makeRecipients(
 			}
 		} else {
 			const userFolder = userDataInRootFolder(rootFolder, userId);
-			inbox = await Inbox.make(userFolder, userId, mailEventsSink, writeBufferSize, readBufferSize);
+			inbox = await Inbox.make(
+				userFolder, userId, mailEventsSink,
+				maxMainObjSizeToPackInEvent, writeBufferSize, readBufferSize
+			);
 			boxes.set(userId, inbox);
 			return inbox;
 		}

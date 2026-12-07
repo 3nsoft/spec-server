@@ -23,7 +23,7 @@ import { Request } from '../../resources/sessions';
 import { attachByteDrainToRequest } from '../../../lib-server/middleware/body-parsers';
 import { Readable as ReadableStream } from 'stream';
 import { BytesFIFOBuffer } from '../../../lib-common/byte-streaming/common';
-import { defer, Deferred } from '../../../lib-common/processes';
+import { defer, Deferred } from '../../../lib-common/processes/deferred';
 import { utf8 } from '../../../lib-common/buffer-utils';
 import { getObjIdFromParams, replyWithErr } from '../../resources/utils';
 

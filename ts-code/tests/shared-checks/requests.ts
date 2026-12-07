@@ -47,7 +47,7 @@ export async function expectNonAcceptanceOfBadJsonRequest(
 	const badBodies = [ Buffer.alloc(0), randomBytes(Math.floor(maxBodyLen/2)) ];
 	for (const bytes of badBodies) {
 		const req = request<void>('application/json', opts);
-		req.xhr.send(bytes);
+		req.xhr.send(bytes as any);
 		const rep = await req.promise;
 		expect(rep.status).withContext('status code for malformed request').toBe(MALFORMED_BODY_STATUS);
 	}
@@ -73,7 +73,7 @@ export async function expectNonAcceptanceOfBadType(
 	for (const bt of bodyTypes) {
 		if (correctType === bt) { continue; }
 		const req = request<void>(bt, opts);
-		req.xhr.send(body);
+		req.xhr.send(body as any);
 		const rep = await req.promise;
 		expect(rep.status).withContext('status code for wrong content type request').toBe(WRONG_CONTENT_TYPE_STATUS);
 	}
@@ -84,7 +84,7 @@ export async function expectNonAcceptanceOfLongBody(
 ): Promise<void> {
 	const badReq = randomBytes(maxBodyLen+1);
 	const req = request<void>(bodyType, opts);
-	req.xhr.send(badReq);
+	req.xhr.send(badReq as any);
 	try {
 		const rep = await req.promise;
 		expect(rep.status).withContext('status code for long request').toBe(LONG_BODY_STATUS);
@@ -100,7 +100,7 @@ export async function expectNonAcceptanceOfNonEmptyBody(
 ): Promise<void> {
 	const badReq = randomBytes(1);
 	const req = request<void>(undefined, opts);
-	req.xhr.send(badReq);
+	req.xhr.send(badReq as any);
 	const rep = await req.promise;
 	expect(rep.status).withContext('status code for long request').toBe(LONG_BODY_STATUS);
 }
@@ -118,7 +118,7 @@ export async function expectNonAcceptanceOfBadSessionId(
 	// missing session id
 	delete opts.sessionId;
 	let req = request<void>(undefined, opts);
-	if (hasBody) { req.xhr.send(randomBytes(5)); }
+	if (hasBody) { req.xhr.send(randomBytes(5) as any); }
 	else { req.xhr.send(); }
 	let rep = await req.promise;
 	expect(rep.status).withContext('status code when required session id is missing').toBe(UNAUTHORIZED_STATUS);
@@ -126,7 +126,7 @@ export async function expectNonAcceptanceOfBadSessionId(
 	// invalid session id
 	opts.sessionId = 'bogus session id';
 	req = request<void>(undefined, opts);
-	if (hasBody) { req.xhr.send(randomBytes(5)); }
+	if (hasBody) { req.xhr.send(randomBytes(5) as any); }
 	else { req.xhr.send(); }
 	rep = await req.promise;
 	expect(rep.status).withContext('status code for an invalid session id').toBe(UNAUTHORIZED_STATUS);

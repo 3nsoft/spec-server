@@ -159,12 +159,12 @@ export class UserSockets {
 		for (const ipc of this.ipcs) {
 			ipc.attachIPC(userId, client);
 		}
-		let pinger = new PingSender(client, this.pingMillis);
+		// let pinger = new PingSender(client, this.pingMillis);
 		client.on('close', () => {
 			this.clients.remove(userId, client);
-			pinger.close();
+			// pinger.close();
 		});
-		client.on('pong', () => pinger.onPong());
+		// client.on('pong', () => pinger.onPong());
 		this.clients.add(userId, client);
 	}
 
@@ -183,55 +183,57 @@ export class UserSockets {
 Object.freeze(UserSockets.prototype);
 Object.freeze(UserSockets);
 
-class PingSender {
+// XXX this closes client, when there is no pong back. Does android pong back ????
 
-	private outstandingPong = 0;
-	private client: WebSocket|undefined;
-	private fourMinCheck: NodeJS.Timer;
-	private readonly pongTimeoutMillis: number;
+// class PingSender {
 
-	constructor(
-		client: WebSocket,
-		private readonly pingMillis: number
-	) {
-		this.client = client;
-		this.pongTimeoutMillis = Math.round(this.pingMillis/2);
-		this.fourMinCheck = setInterval(() => this.recurrentPing(), this.pingMillis);
-		this.fourMinCheck.unref();
-	}
+// 	private outstandingPong = 0;
+// 	private client: WebSocket|undefined;
+// 	private fourMinCheck: NodeJS.Timer;
+// 	private readonly pongTimeoutMillis: number;
 
-	private recurrentPing(): void {
-		if (!this.client) { return this.close(); }
-		if (this.outstandingPong === 0) {
-		} else if (this.outstandingPong === 1) {
-			setTimeout(() => this.additionalPing(), this.pongTimeoutMillis).unref();
-		} else {
-			this.client.close();
-			return;
-		}
-		this.client.ping();
-		this.outstandingPong += 1;
-	}
+// 	constructor(
+// 		client: WebSocket,
+// 		private readonly pingMillis: number
+// 	) {
+// 		this.client = client;
+// 		this.pongTimeoutMillis = Math.round(this.pingMillis/2);
+// 		this.fourMinCheck = setInterval(() => this.recurrentPing(), this.pingMillis);
+// 		this.fourMinCheck.unref();
+// 	}
 
-	additionalPing(): void {
-		if (!this.client) { return; }
-		if (this.outstandingPong === 0) { return; }
-		this.client.ping();
-		this.outstandingPong += 1;
-	}
+// 	private recurrentPing(): void {
+// 		if (!this.client) { return this.close(); }
+// 		if (this.outstandingPong === 0) {
+// 		} else if (this.outstandingPong === 1) {
+// 			setTimeout(() => this.additionalPing(), this.pongTimeoutMillis).unref();
+// 		} else {
+// 			this.client.close();
+// 			return;
+// 		}
+// 		this.client.ping();
+// 		this.outstandingPong += 1;
+// 	}
 
-	onPong(): void {
-		this.outstandingPong = 0;
-	}
+// 	additionalPing(): void {
+// 		if (!this.client) { return; }
+// 		if (this.outstandingPong === 0) { return; }
+// 		this.client.ping();
+// 		this.outstandingPong += 1;
+// 	}
+
+// 	onPong(): void {
+// 		this.outstandingPong = 0;
+// 	}
 	
-	close(): void {
-		if (!this.client) { return; }
-		this.client = undefined;
-		clearInterval(this.fourMinCheck);
-	}
-}
-Object.freeze(PingSender.prototype);
-Object.freeze(PingSender);
+// 	close(): void {
+// 		if (!this.client) { return; }
+// 		this.client = undefined;
+// 		clearInterval(this.fourMinCheck);
+// 	}
+// }
+// Object.freeze(PingSender.prototype);
+// Object.freeze(PingSender);
 
 export interface SocketIPCs {
 	ipcChannel: string|undefined;

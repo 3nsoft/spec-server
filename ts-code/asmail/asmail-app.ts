@@ -61,7 +61,7 @@ export function makeASMailApp(
 	const mailDeliverySessions = DeliverySessions.make(5*60);
 	const recipientsSessions = makeSessionFactory(10*60);
 	const userSettingSessions = makeSessionFactory(10*60);
-	const recipients = makeRecipients(rootFolder);
+	const recipients = makeRecipients(rootFolder, 3000);
 	
 	setupStaticEntryRoute(app.http);
 	

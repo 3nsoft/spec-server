@@ -18,10 +18,11 @@
 import { beforeEachAsync, itAsync } from '../../../../libs-for-tests/async-jasmine';
 import { SpecDescribe, TestSetup, User, msg, ASMailComponent, startSession, sendMsg } from '../test-utils';
 import { openSocket } from '../../../../libs-for-tests/ws-utils';
-import { sleep } from '../../../../../lib-common/processes';
+import { sleep } from '../../../../../lib-common/processes/sleep';
 import { makeSubscriber } from '../../../../../lib-common/ipc/ws-ipc';
 import { msgRecievedCompletely, wsEventChannel as api, ERR_SC } from '../../../../../lib-common/service-api/asmail/retrieval';
-import { Observable } from 'rxjs';
+import { firstValueFrom, Observable, take } from 'rxjs';
+import { base64 } from '../../../../../lib-common/buffer-utils';
 
 export const specs: SpecDescribe = {
 	description: `is an event emitter`
@@ -52,31 +53,32 @@ specs.definition = (setup: () => TestSetup) => (() => {
 		expect(rep.status).withContext('status for missing authorized session').toBe(ERR_SC.needAuth);
 		
 	});
-	
+
+	async function openEventSource(sessionId: string) {
+		const rep = await openSocket(wsUrl, sessionId);
+		expect(rep.status).toBe(api.SC.ok);
+		return makeSubscriber(rep.data);
+	}
+
 	itAsync(`emits event on completion of message reception`, async () => {
 
-		globalThis.logTest = true;
-
-		function subscribeAndWaitInSession(rep: Awaited<ReturnType<typeof openSocket>>) {
-			expect(rep.status).toBe(api.SC.ok);
-			
-			const eventSrc = makeSubscriber(rep.data, undefined);
-
-			return (Observable.create(obs => eventSrc.subscribe<msgRecievedCompletely.Event>(
-				msgRecievedCompletely.EVENT_NAME, obs
-			)) as Observable<msgRecievedCompletely.Event>)
-			.take(1)
-			.toPromise();
-		}
-
-		const eventPromises = [
-			subscribeAndWaitInSession(await openSocket(wsUrl, sessionId)),
-			subscribeAndWaitInSession(await openSocket(wsUrl, session2)),
+		const eventSources = [
+			await openEventSource(sessionId),
+			await openEventSource(session2)
 		];
-		
+
+		const eventPromises = eventSources.map(eventSrc => firstValueFrom(
+			(new Observable<msgRecievedCompletely.Event>(
+				obs => eventSrc.subscribe(msgRecievedCompletely.EVENT_NAME, obs)
+			)).pipe(take(1))
+		));
+
+		await sleep(5);
+		await Promise.all(eventSources.map(eventSrc => eventSrc.pingServiceSide()));
+
 		// give some time for subscription to occur
-		await sleep(10);
-		
+		await sleep(5);
+
 		const msgId = await sendMsg(deliveryUrl, user1.id, msg);
 
 		for (const eventPromise of eventPromises) {
@@ -85,9 +87,17 @@ specs.definition = (setup: () => TestSetup) => (() => {
 			expect(event.msgId).withContext(
 				`message reception completion event should give a respective message id`
 			).toBe(msgId);
+			expect(event.meta).withContext(
+				`test message's main object is small, and it is expected to be passed in the event`
+			).toBeDefined();
+			expect(event.mainObjB64).withContext(
+				`test message's main object is small, and it is expected to be passed in the event`
+			).toBeDefined();
+			const { header, segs } = msg.msgObjs[0];
+			expect(event.mainObjB64!.h).toBe(base64.pack(header));
+			expect(event.mainObjB64!.s).toBe(base64.pack(segs));
 		}
 
-		globalThis.logTest = false;
 	});
 
 });

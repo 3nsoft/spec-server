@@ -214,6 +214,11 @@ export namespace msgRecievedCompletely {
 
 	export interface Event {
 		msgId: string;
+		meta?: MsgMeta;
+		mainObjB64?: {
+			h: string;
+			s: string;
+		};
 	}
 
 }

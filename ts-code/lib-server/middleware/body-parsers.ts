@@ -17,8 +17,8 @@
 
 import { Request, Response, NextFunction, RequestHandler } from 'express';
 import { stringToNumOfBytes } from '../conf-util';
-import { makeErr } from './error-handler';
-import { defer } from '../../lib-common/processes';
+import { makeHttpErr } from './error-handler';
+import { defer } from '../../lib-common/processes/deferred';
 import { BytesFIFOBuffer } from '../../lib-common/byte-streaming/common';
 import { EMPTY_BUFFER } from '../../lib-common/buffer-utils';
 
@@ -52,11 +52,11 @@ export function emptyBody(): RequestHandler {
 		// get and check Content-Length
 		const contentLength = parseInt(req.get(HTTP_HEADER.contentLength)!, 10);
 		if (isNaN(contentLength)) {
-			return next(makeErr(411,
+			return next(makeHttpErr(411,
 				"Content-Length header is required with proper number."));
 		}
 		if (contentLength !== 0) {
-			return next(makeErr(413, "Request body is too long."));
+			return next(makeHttpErr(413, "Request body is too long."));
 		}
 		
 		next();
@@ -78,17 +78,17 @@ export async function parseBinaryBodyWithExpectedSize(
 
 		// check type
 		if (!req.is(TYPES.bin)) {
-			throw makeErr(415, `Content-Type must be ${TYPES.bin} for this call.`);
+			throw makeHttpErr(415, `Content-Type must be ${TYPES.bin} for this call.`);
 		}
 
 		// check length declared in header
 		const contentLength = parseInt(req.get(HTTP_HEADER.contentLength)!, 10);
 		if (isNaN(contentLength)) {
-			throw makeErr(411,
+			throw makeHttpErr(411,
 				"Content-Length header is required with proper number.");
 		}
 		if (contentLength !== expectedLen) {
-			throw makeErr(400, "Unexpected number of bytes.");
+			throw makeHttpErr(400, "Unexpected number of bytes.");
 		}
 
 	} catch (err) {
@@ -107,7 +107,7 @@ export async function parseBinaryBodyWithExpectedSize(
 			bytes.push(chunk);
 		} else {
 			erred = true;
-			deffered.reject(makeErr(400, "Request body is longer than expected."));
+			deffered.reject(makeHttpErr(400, "Request body is longer than expected."));
 		}
 	});
 	req.on('end', () => {
@@ -115,7 +115,7 @@ export async function parseBinaryBodyWithExpectedSize(
 		if (bytes.length === expectedLen) {
 			deffered.resolve(bytes.getBytes(undefined)!);
 		} else {
-			deffered.reject(makeErr(400,
+			deffered.reject(makeHttpErr(400,
 				"Request body is shorter than expected."));
 		}
 	});
@@ -135,7 +135,7 @@ function byteCollector(
 		// check Content-Type
 		if (!req.is(contentType)) {
 			attachByteDrainToRequest(req);
-			return next(makeErr(415, "Content-Type must be "+
+			return next(makeHttpErr(415, "Content-Type must be "+
 				contentType+" for this call."));
 		}
 
@@ -143,14 +143,14 @@ function byteCollector(
 		const contentLength = parseInt(req.get(HTTP_HEADER.contentLength)!, 10);
 		if (isNaN(contentLength)) {
 			attachByteDrainToRequest(req);
-			return next(makeErr(411,
+			return next(makeHttpErr(411,
 				"Content-Length header is required with proper number."));
 		}
 		
 		// enforce agreed limit on request size
 		if (contentLength > maxSizeNum) {
 			attachByteDrainToRequest(req);
-			return next(makeErr(413, "Request body is too long."));
+			return next(makeHttpErr(413, "Request body is too long."));
 		}
 
 		// XXX we may use fifo here, postponing byte copying till moment, when
@@ -171,7 +171,7 @@ function byteCollector(
 			} else {
 				erred = true;
 				req.body = null;
-				next(makeErr(413, "Request body is too long."));
+				next(makeHttpErr(413, "Request body is too long."));
 			}
 		});
 
@@ -216,12 +216,12 @@ export function json(
 			);
 		} catch (err) {
 			return next(
-				makeErr(400, "Request body cannot be interpreted as JSON.")
+				makeHttpErr(400, "Request body cannot be interpreted as JSON.")
 			);
 		}
 		if (!allowNonObject
 		&& (!req.body || (typeof req.body !== 'object'))) {
-			return next(makeErr(400, "Request body is not a JSON object."));
+			return next(makeHttpErr(400, "Request body is not a JSON object."));
 		}
 		next();
 	});
@@ -238,7 +238,7 @@ export function textPlain(maxSize: string|number): RequestHandler {
 		try {
 			req.body = req.body.toString('utf8');
 		} catch (err) {
-			return next(makeErr(400,
+			return next(makeHttpErr(400,
 				"Request body cannot be interpreted as plain utf8 text."));
 		}
 		next();

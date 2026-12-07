@@ -49,7 +49,7 @@ import { TimeWindowCache } from '../../lib-common/time-window-cache';
 import { ObjVersionFile } from '../../lib-common/objs-on-disk/obj-file';
 import { errWithCause } from '../../lib-common/exceptions/error';
 import { join } from 'path';
-import { NamedProcs } from '../../lib-common/processes';
+import { NamedProcs } from '../../lib-common/processes/synced';
 
 export { DiffInfo } from '../../lib-common/service-api/3nstorage/owner';
 export { ObjPipe, ObjReader } from '../../lib-server/resources/user-files';

@@ -1,5 +1,5 @@
 /*
- Copyright (C) 2015 - 2017, 2019 - 2020, 2025 3NSoft Inc.
+ Copyright (C) 2015 - 2017, 2019 - 2020, 2025 - 2026 3NSoft Inc.
  
  This program is free software: you can redistribute it and/or modify it under
  the terms of the GNU General Public License as published by the Free Software
@@ -38,12 +38,13 @@ import * as deliveryApi from '../../lib-common/service-api/asmail/delivery';
 import * as configApi from '../../lib-common/service-api/asmail/config';
 import * as retrievalApi from '../../lib-common/service-api/asmail/retrieval';
 import { UserFiles, SC as ufSC, ObjReader } from '../../lib-server/resources/user-files';
-import { NamedProcs } from '../../lib-common/processes';
+import { NamedProcs } from '../../lib-common/processes/synced';
 import { TimeWindowCache } from '../../lib-common/time-window-cache';
 import { ObjVersionFile } from '../../lib-common/objs-on-disk/obj-file';
 import { join } from 'path';
 import { errWithCause } from '../../lib-common/exceptions/error';
 import { chunksInOrderedStream, streamToObjFile, makeNoBaseObjPipe } from '../../lib-common/objs-on-disk/utils';
+import { base64, joinByteArrs } from '../../lib-common/buffer-utils';
 
 export { ObjPipe, ObjReader } from '../../lib-server/resources/user-files';
 
@@ -122,7 +123,8 @@ export class Inbox extends UserFiles<InboxParams> {
 
 	constructor(
 		userId: string, path: string,
-		private mailEventsSink: MailEventsSink,
+		private readonly mailEventsSink: MailEventsSink,
+		private readonly maxMainObjSizeToPackInEvent: number,
 		writeBufferSize?: string|number, readBufferSize?: string|number
 	) {
 		super(userId, path, writeBufferSize, readBufferSize);
@@ -131,10 +133,14 @@ export class Inbox extends UserFiles<InboxParams> {
 	
 	static async make(
 		userFolder: string, userId: string, mailEventsSink: MailEventsSink,
+		maxMainObjSizeToPackInEvent: number,
 		writeBufferSize?: string|number, readBufferSize?: string|number
 	): Promise<Inbox> {
 		const path = join(userFolder, 'mail');
-		const inbox = new Inbox(userId, path, mailEventsSink, writeBufferSize, readBufferSize);
+		const inbox = new Inbox(
+			userId, path, mailEventsSink,
+			maxMainObjSizeToPackInEvent, writeBufferSize, readBufferSize
+		);
 		await inbox.ensureUserExistsOnDisk();
 		return inbox;
 	}
@@ -265,7 +271,7 @@ export class Inbox extends UserFiles<InboxParams> {
 	async completeMsgDelivery(msgId: string): Promise<void> {
 		// indicate completion in meta
 		const meta = await this.metas.get(msgId, false);
-		if (!this.areAllMsgObjsComplete(msgId, meta)) {
+		if (!this.areAllMsgObjsComplete(meta)) {
 			throw SC.OBJ_FILE_INCOMPLETE;
 		}
 		meta.deliveryCompletion = Date.now();
@@ -278,16 +284,43 @@ export class Inbox extends UserFiles<InboxParams> {
 		this.objFiles.changeToReadingPathsInMsg(msgId);
 		
 		// raise event about completion of receiving a message
-		this.mailEventsSink(this.userId, retrievalApi.msgRecievedCompletely.EVENT_NAME, { msgId });
+		const msgEvent = await this.makeCompleteMsgEvent(msgId, meta);
+		this.mailEventsSink(this.userId, retrievalApi.msgRecievedCompletely.EVENT_NAME, msgEvent);
 	}
 
-	private areAllMsgObjsComplete(
-		msgId: string, meta: retrievalApi.MsgMeta
-	): boolean {
+	private areAllMsgObjsComplete(meta: retrievalApi.MsgMeta): boolean {
 		for (const status of Object.values(meta.objs)) {
 			if (!status.completed) { return false; }
 		}
 		return true;
+	}
+
+	private async makeCompleteMsgEvent(
+		msgId: string, meta: retrievalApi.MsgMeta
+	): Promise<retrievalApi.msgRecievedCompletely.Event> {
+		const msgEvent: retrievalApi.msgRecievedCompletely.Event = { msgId };
+		if (meta.extMeta.objIds.length > 10) {
+			return msgEvent;
+		}
+		msgEvent.meta = meta;
+		try {
+			const mainObjId = meta.extMeta.objIds[0];
+			const { header: hLen, segments: segsLen } = meta.objs[mainObjId].size;
+			if ((hLen + segsLen!) < this.maxMainObjSizeToPackInEvent) {
+				const file = await this.objFiles.forExistingFile(msgId, mainObjId);
+				const hBytes = await file.readHeader();
+				const segsBytes = joinByteArrs(await file.readSegs(0, segsLen!));
+				if (!hBytes || (segsBytes.length === 0)) {
+					return msgEvent;
+				}
+				msgEvent.mainObjB64 = {
+					h: base64.pack(hBytes),
+					s: base64.pack(segsBytes)
+				};
+			}
+		} catch (err) {
+		}
+		return msgEvent;
 	}
 
 	/**

@@ -18,12 +18,12 @@
 import { beforeEachAsync, itAsync } from '../../../../libs-for-tests/async-jasmine';
 import { SpecDescribe, TestSetup, User, startSession, StorageComponent } from '../test-utils';
 import { openSocket } from '../../../../libs-for-tests/ws-utils';
-import { sleep } from '../../../../../lib-common/processes';
+import { sleep } from '../../../../../lib-common/processes/sleep';
 import { makeSubscriber } from '../../../../../lib-common/ipc/ws-ipc';
 import { wsEventChannel as api, ERR_SC, events } from '../../../../../lib-common/service-api/3nstorage/owner';
 import { Obj, saveObj, removeObj }	from '../../../../libs-for-tests/3nstorage';
 import { bytesSync as randomBytes } from '../../../../../lib-common/random-node';
-import { Observable } from 'rxjs';
+import { firstValueFrom, Observable, take, toArray } from 'rxjs';
 
 export const specs: SpecDescribe = {
 	description: `is an event emitter`
@@ -62,19 +62,21 @@ specs.definition = (setup: () => TestSetup) => (() => {
 		const rep = await openSocket(wsUrl, sessionId);
 		expect(rep.status).toBe(api.SC.ok);
 		
-		const eventSrc = makeSubscriber(rep.data, undefined);
+		const eventSrc = makeSubscriber(rep.data);
 
-		const eventPromise = (Observable.create(
-			obs => eventSrc.subscribe<events.objChanged.Event>(
-				events.objChanged.EVENT_NAME, obs
-			))
-		)
-		.take(2)
-		.toArray()
-		.toPromise();
-		
+		const eventPromise = firstValueFrom((new Observable<events.objChanged.Event>(
+			obs => eventSrc.subscribe(events.objChanged.EVENT_NAME, obs))
+		).pipe(
+			take(2),
+			toArray()
+		));
+
+		// event source has service ping-ing
+		await sleep(5);
+		await eventSrc.pingServiceSide();
+
 		// give some time for subscription to occur
-		await sleep(10);
+		await sleep(5);
 		
 		// create first version of an object
 		await saveObj(user.storageOwnerUrl, sessionId, obj.objId, 1, obj);
@@ -95,18 +97,18 @@ specs.definition = (setup: () => TestSetup) => (() => {
 		const rep = await openSocket(wsUrl, sessionId);
 		expect(rep.status).toBe(api.SC.ok);
 		
-		const eventSrc = makeSubscriber(rep.data, undefined);
+		const eventSrc = makeSubscriber(rep.data);
 
-		const eventPromise = (Observable.create(
-			obs => eventSrc.subscribe<events.objChanged.Event>(
-				events.objRemoved.EVENT_NAME, obs
-			))
-		)
-		.take(1)
-		.toPromise();
-		
+		const eventPromise = firstValueFrom((new Observable<events.objChanged.Event>(
+			obs => eventSrc.subscribe(events.objRemoved.EVENT_NAME, obs))
+		).pipe(take(1)));
+
+		// event source has service ping-ing
+		await sleep(5);
+		await eventSrc.pingServiceSide();
+
 		// give some time for subscription to occur
-		await sleep(10);
+		await sleep(5);
 
 		const objId ='bbbb';
 		

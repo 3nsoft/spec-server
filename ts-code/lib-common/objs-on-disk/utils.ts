@@ -16,7 +16,7 @@
 */
 
 import { Layout, LayoutBaseSection, LayoutNewSection } from 'xsp-files';
-import { defer, Deferred } from '../processes';
+import { defer, Deferred } from '../processes/deferred';
 import { BytesFIFOBuffer } from '../byte-streaming/common';
 import { DiffInfo } from '../service-api/3nstorage/owner';
 import { ObjVersionFile } from './obj-file';
@@ -124,7 +124,7 @@ export async function streamToObjFile(
 	
 	src.on('end', () => {
 		if (chunk) {
-			complete(makeFileException(excCode.endOfFile, '<input stream>'));
+			complete(makeFileException('endOfFile', '<input stream>'));
 		} else {
 			complete();
 		}

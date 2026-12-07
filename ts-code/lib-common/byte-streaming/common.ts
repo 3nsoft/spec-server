@@ -16,39 +16,6 @@
 */
 
 
-export type ByteSource = web3n.ByteSource;
-
-type Transferable = web3n.implementation.Transferable;
-
-export function wrapByteSourceImplementation(src: ByteSource): ByteSource {
-	const wrap: ByteSource = {
-		read: src.read.bind(src),
-		getSize: src.getSize.bind(src)
-	};
-	if (src.seek) {
-		wrap.seek = src.seek.bind(src);
-		wrap.getPosition = src.getPosition!.bind(src);
-	}
-	(wrap as any as Transferable).$_transferrable_type_id_$ = 'ByteSource';
-	return wrap;
-}
-
-export type ByteSink = web3n.ByteSink; 
-
-export function wrapByteSinkImplementation(sink: ByteSink): ByteSink {
-	const wrap: ByteSink = {
-		setSize: sink.setSize.bind(sink),
-		write: sink.write.bind(sink),
-		getSize: sink.getSize.bind(sink)
-	};
-	if (sink.seek) {
-		wrap.seek = sink.seek.bind(sink);
-		wrap.getPosition = sink.getPosition!.bind(sink);
-	}
-	(wrap as any as Transferable).$_transferrable_type_id_$ = 'ByteSink';
-	return wrap;
-}
-
 export class BytesFIFOBuffer {
 	
 	private queue: Uint8Array[] = [];
@@ -134,33 +101,5 @@ export class BytesFIFOBuffer {
 }
 Object.freeze(BytesFIFOBuffer.prototype);
 Object.freeze(BytesFIFOBuffer);
-
-/**
- * @param bytes
- * @return a seekable byte source, based on a given byte array.
- */
-export function sourceFromArray(bytes: Uint8Array): ByteSource {
-	let pos = 0;
-	const src: ByteSource = {
-		getPosition: async (): Promise<number> => { return pos; },
-		getSize: async (): Promise<number> => { return bytes.length; },
-		read: async (len: number|undefined): Promise<Uint8Array|undefined> => {
-			if (len === undefined) { return bytes.subarray(pos); }
-			if ((typeof len !== 'number') || (len < 0)) { throw new TypeError(
-				`Illegal length parameter given: ${len}`); }
-			const chunk = bytes.subarray(pos, pos+len);
-			pos += chunk.length;
-			return ((chunk.length === 0) ? undefined : chunk);
-		},
-		seek: async (newPos: number): Promise<void> => {
-			if ((typeof newPos !== 'number') || (newPos < 0)) {
-				throw new TypeError(`Illegal position given: ${newPos}`); }
-			if (newPos > bytes.length) { throw new Error(
-				`Position parameter is out of bound`); }
-			pos = newPos;
-		}
-	};
-	return src;
-}
 
 Object.freeze(exports);

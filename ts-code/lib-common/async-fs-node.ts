@@ -18,9 +18,10 @@
 import * as fs from 'fs';
 import { createReadStream, createWriteStream, statSync } from 'fs';
 import { Readable, Writable } from 'stream';
-import { FileException, Code as excCode, makeFileException }
+import { FileException, Code as excCode, makeFileException, makeFileExceptionFromCode }
 	from './exceptions/file';
-import { SingleProc, defer, Deferred } from './processes';
+import { defer, Deferred } from './processes/deferred';
+import { SingleProc } from './processes/synced';
 import { BytesFIFOBuffer } from './byte-streaming/common';
 import { toBuffer } from './buffer-utils';
 import { join } from 'path';
@@ -30,7 +31,7 @@ export { FileException } from './exceptions/file';
 
 function makeFileExceptionFromNodes(nodeExc: NodeJS.ErrnoException):
 		FileException {
-	return makeFileException(nodeExc.code!, nodeExc.path!);
+	return makeFileExceptionFromCode(nodeExc.code!, nodeExc.path!, undefined, 1);
 }
 
 export function readFile(filename: string,
@@ -233,7 +234,7 @@ export async function readToBuf(fd: number, pos: number, buf: Buffer):
 	let bytesRead = 0
 	while (bytesRead < buf.length) {
 		const bNum = await readOrig(fd, buf, bytesRead, buf.length-bytesRead, pos);
-		if (bNum === 0) { throw makeFileException(excCode.endOfFile, '<file descriptor>'); }
+		if (bNum === 0) { throw makeFileException('endOfFile', '<file descriptor>'); }
 		bytesRead += bNum;
 		pos += bNum;
 	}
@@ -300,7 +301,7 @@ export function existsFolderSync(path: string): boolean {
 		if (statSync(path).isDirectory()) {
 			return true;
 		} else {
-			throw makeFileException(excCode.notDirectory, path);
+			throw makeFileException('notDirectory', path);
 		}
 	} catch (e) {
 		if ((<NodeJS.ErrnoException> e).code === excCode.notFound) {
@@ -455,7 +456,7 @@ export async function streamToExistingFile(filePath: string, pos: number,
 	
 	src.on('end', () => {
 		if (doneReading) { return; }
-		complete(makeFileException(excCode.endOfFile, '<input stream>'));
+		complete(makeFileException('endOfFile', '<input stream>'));
 	});
 	
 	src.on('error', (err) => {
@@ -485,7 +486,7 @@ export async function read(fd: number, pos: number, buf: Buffer):
 	let bytesRead = 0
 	while (bytesRead < buf.length) {
 		const bNum = await readOrig(fd, buf, bytesRead, buf.length-bytesRead, pos);
-		if (bNum === 0) { throw makeFileException(excCode.endOfFile, '<file descriptor>'); }
+		if (bNum === 0) { throw makeFileException('endOfFile', '<file descriptor>'); }
 		bytesRead += bNum;
 		pos += bNum;
 	}

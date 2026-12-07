@@ -1,5 +1,5 @@
 /*
- Copyright (C) 2017 3NSoft Inc.
+ Copyright (C) 2017, 2026 3NSoft Inc.
  
  This program is free software: you can redistribute it and/or modify it under
  the terms of the GNU General Public License as published by the Free Software
@@ -15,15 +15,10 @@
  this program. If not, see <http://www.gnu.org/licenses/>.
 */
 
-import { RawDuplex, EventfulServer, makeEventfulServer,
-	SubscribingClient, makeSubscribingClient, Envelope, Observer,
-	MultiObserverWrap }
-	from './generic-ipc';
+import { RawDuplex, SubscribingClient, makeSubscribingClient, Envelope, MultiObserverWrap, UtilEnvelope } from './generic-ipc';
 import * as WebSocket from 'ws';
 
-export { RequestEnvelope, RequestHandler, EventfulServer, makeEventfulServer,
-	SubscribingClient }
-	from './generic-ipc';
+export { RequestEnvelope, RequestHandler, EventfulServer, makeEventfulServer, SubscribingClient } from './generic-ipc';
 
 export interface WSException extends web3n.RuntimeException {
 	type: 'websocket',
@@ -45,17 +40,30 @@ export function makeJsonCommPoint(ws: WebSocket): RawDuplex<Envelope> {
 	ws.on('message', onTxtMessage(ws, observers));
 	ws.on('close', onClose(observers));
 	ws.on('error', onError(ws, observers));
+	ws.on('ping', onPing(ws));
+
+	let numOfDroppedEvents = 0;
 
 	const commPoint: RawDuplex<Envelope> = {
 		subscribe: obs => observers.add(obs),
 		postMessage(env: Envelope): void {
-			if ((ws as any).bufferedAmount > MAX_TXT_BUFFER) {
-				const exc: WSException = {
-					runtimeException: true,
-					type: 'websocket',
-					socketSlow: true
+			if (ws.bufferedAmount > MAX_TXT_BUFFER) {
+				numOfDroppedEvents += 1;
+				return;
+			} else if (numOfDroppedEvents > 0) {
+				const utilMsg: UtilEnvelope = {
+					type: 'util',
+					event: {
+						type: 'dropped-events',
+						count: numOfDroppedEvents
+					}
 				};
-				throw exc;
+				numOfDroppedEvents = 0;
+				ws.send(JSON.stringify(utilMsg));
+				if (ws.bufferedAmount > MAX_TXT_BUFFER) {
+					numOfDroppedEvents += 1;
+					return;
+				}
 			}
 			ws.send(JSON.stringify(env));
 		}
@@ -68,12 +76,10 @@ export function makeJsonCommPoint(ws: WebSocket): RawDuplex<Envelope> {
  * @param ws 
  * @param observers 
  */
-function onTxtMessage(ws: WebSocket, observers: MultiObserverWrap<Envelope>):
-		(data: any) => void {
-	return (data: any): void => {
+function onTxtMessage(ws: WebSocket, observers: MultiObserverWrap<Envelope>): (data: any) => void {
+	return data => {
 		if (typeof data !== 'string') { return; }
 		if (observers.done) { return; }
-		
 		let env: Envelope;
 		try {
 			env = JSON.parse(data);
@@ -84,6 +90,15 @@ function onTxtMessage(ws: WebSocket, observers: MultiObserverWrap<Envelope>):
 		}
 
 		observers.next(env);
+	};
+}
+
+function onPing(ws: WebSocket): () => void {
+	return () => {
+		try {
+			ws.pong();
+		} catch (err) {
+		}
 	};
 }
 
@@ -108,10 +123,9 @@ function onError(ws: WebSocket, observers: MultiObserverWrap<any>):
 	};
 }
 
-export function makeSubscriber(ws: WebSocket, ipcChannel: string|undefined):
-		SubscribingClient {
+export function makeSubscriber(ws: WebSocket): SubscribingClient {
 	const comm = makeJsonCommPoint(ws);
-	return makeSubscribingClient(ipcChannel, comm);
+	return makeSubscribingClient(comm);
 }
 
 Object.freeze(exports);

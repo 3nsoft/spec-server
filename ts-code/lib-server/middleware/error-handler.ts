@@ -19,7 +19,7 @@ import { Request, ErrorRequestHandler } from 'express';
 import * as http from 'http';
 import { ErrorWithCause, errWithCause as makeErrWithCause } from '../../lib-common/exceptions/error';
 
-export interface HttpError extends ErrorWithCause {
+export type HttpError = ErrorWithCause & {
 	status: number;
 }
 
@@ -30,8 +30,8 @@ export interface HttpError extends ErrorWithCause {
  * @param msg goes into error message.
  * @param cause
  */
-export function makeErr(code: number, msg: string, cause?: any): HttpError {
-  const err = makeErrWithCause(cause, msg) as HttpError;
+export function makeHttpErr(code: number, msg: string, cause?: any): HttpError {
+  const err = (cause ? makeErrWithCause(cause, msg) : new Error(msg)) as HttpError;
   err.status = code;
   return err;
 }

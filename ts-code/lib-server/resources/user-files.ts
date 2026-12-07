@@ -20,7 +20,7 @@ import { FileException, Code as excCode } from '../../lib-common/exceptions/file
 import { stringToNumOfBytes } from '../conf-util';
 import { toCanonicalAddress } from '../../lib-common/canonical-address';
 import { base64urlSafe, utf8 } from '../../lib-common/buffer-utils';
-import { defer } from '../../lib-common/processes';
+import { defer } from '../../lib-common/processes/deferred';
 import { join } from 'path';
 
 const DEFAULT_FILE_WRITE_BUFFER_SIZE = 4*1024;

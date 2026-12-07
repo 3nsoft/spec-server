@@ -1,5 +1,5 @@
 /*
- Copyright (C) 2015 - 2017 3NSoft Inc.
+ Copyright (C) 2015 - 2018, 2020 - 2022, 2026 3NSoft Inc.
  
  This program is free software: you can redistribute it and/or modify it under
  the terms of the GNU General Public License as published by the Free Software
@@ -15,70 +15,107 @@
  this program. If not, see <http://www.gnu.org/licenses/>.
 */
 
-export const fileExceptionType = 'file';
+import { getStackHere } from "./runtime";
+
+export type FileException = web3n.files.FileException;
+export type FileExceptionFlag = web3n.files.FileExceptionFlag;
 
 export const Code: web3n.files.exceptionCode = {
 	notFound: 'ENOENT',
 	alreadyExists: 'EEXIST',
 	notDirectory: 'ENOTDIR',
 	notFile: 'ENOTFILE',
-	notLink: 'not-link',
 	isDirectory: 'EISDIR',
 	notEmpty: 'ENOTEMPTY',
 	endOfFile: 'EEOF',
-	concurrentUpdate: 'concurrent-update'
+	opNotPermitted: 'EPERM',
+	busy: 'EBUSY',
+	ioError: 'EIO',
+	notImplemented: 'ENOSYS',
 };
 Object.freeze(Code);
 
-export type FileException = web3n.files.FileException;
+const codeToFlag: { [code: string]: keyof web3n.files.exceptionCode; } = {};
+for (const [flag, code] of Object.entries(Code)) {
+	codeToFlag[code] = flag as keyof web3n.files.exceptionCode;
+}
 
-export function makeFileException(code: string|undefined, path: string,
-		cause?: any): FileException {
+export function makeFileExceptionFromCode(
+	code: string|undefined, path: string, cause?: any, numOfTopLayersToRemove = 0
+): FileException {
 	const err: FileException = {
 		runtimeException: true,
-		type: fileExceptionType,
+		type: 'file',
 		code,
 		path,
-		cause
+		cause,
+		stack: getStackHere(1 + numOfTopLayersToRemove)
 	};
-	if (code === Code.alreadyExists) {
-		err.alreadyExists = true;
-	} else if (code === Code.notFound) {
-		err.notFound = true;
-	} else if (code === Code.isDirectory) {
-		err.isDirectory = true;
-	} else if (code === Code.notDirectory) {
-		err.notDirectory = true;
-	} else if (code === Code.notFile) {
-		err.notFile = true;
-	} else if (code === Code.notLink) {
-		err.notLink = true;
-	} else if (code === Code.endOfFile) {
-		err.endOfFile = true;
-	} else if (code === Code.notEmpty) {
-		err.notEmpty = true;
-	} else if (code === Code.concurrentUpdate) {
-		err.concurrentUpdate = true;
+	if (code) {
+		const flag = codeToFlag[code];
+		if (flag) {
+			err[flag] = true;
+		}
 	}
 	return err;
 }
 
-export function maskPathInExc(pathPrefixMaskLen: number, exc: any):
-		FileException {
-	if (exc.runtimeException || !exc.code) { return exc; }
+export function makeFileException(flag: keyof FileExceptionFlag, path: string, cause?: any): FileException {
+	const code = Code[flag];
+	const err: FileException = {
+		runtimeException: true,
+		type: 'file',
+		code,
+		path,
+		cause,
+		stack: getStackHere(1)
+	};
+	err[flag] = true;
+	return err;
+}
+
+export function maskPathInExc(pathPrefixMaskLen: number, exc: any): FileException {
+	if (!exc.runtimeException || !exc.code) { return exc; }
 	if (typeof exc.path === 'string') {
 		exc.path = exc.path.substring(pathPrefixMaskLen);
 	}
 	return exc;
 }
 
-export function ensureCorrectFS(fs: web3n.files.FS, type: web3n.files.FSType,
-		writable: boolean): void {
-	if (!fs) { throw new Error("No file system given."); }
-	if (fs.type !== type) { throw new Error(
-		`Expected ${type} file system, instead got ${fs.type} type.`); }
-	if (fs.writable !== writable) { throw new Error(
-		`Given file system is ${fs.writable ? '' : 'not'} writable, while it is expected to be ${writable ? '' : 'not'} writable`); }
+export function ensureCorrectFS(fs: web3n.files.FS, type: web3n.files.FSType, writable: boolean): void {
+	if (!fs) {
+		throw new Error("No file system given.");
+	}
+	if (fs.type !== type) {
+		throw new Error(`Expected ${type} file system, instead got ${fs.type} type.`);
+	}
+	if (fs.writable !== writable) {
+		throw new Error(`Given file system is ${fs.writable ? '' : 'not'} writable, while it is expected to be ${writable ? '' : 'not'} writable`);
+	}
 }
+
+export function makeNoAttrsExc(path: string): FileException {
+	return {
+		runtimeException: true,
+		type: 'file',
+		code: undefined,
+		path,
+		attrsNotEnabledInFS: true,
+		stack: getStackHere(1)
+	};
+}
+
+export function makeVersionMismatchExc(path: string, message?: string): FileException {
+	return {
+		runtimeException: true,
+		type: 'file',
+		code: undefined,
+		path,
+		versionMismatch: true,
+		message,
+		stack: getStackHere(1)
+	}
+}
+
 
 Object.freeze(exports);

@@ -1,44 +1,52 @@
 /*
- Copyright (C) 2016 - 2017 3NSoft Inc.
- 
+ Copyright (C) 2026 3NSoft Inc.
+
  This program is free software: you can redistribute it and/or modify it under
  the terms of the GNU General Public License as published by the Free Software
  Foundation, either version 3 of the License, or (at your option) any later
  version.
- 
+
  This program is distributed in the hope that it will be useful, but
  WITHOUT ANY WARRANTY; without even the implied warranty of
  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
  See the GNU General Public License for more details.
- 
+
  You should have received a copy of the GNU General Public License along with
  this program. If not, see <http://www.gnu.org/licenses/>.
 */
 
-export type Envelope = web3n.ipc.Envelope;
-export type EventEnvelope<T> = web3n.ipc.EventEnvelope<T>;
-export type EventEndEnvelope = web3n.ipc.EventEndEnvelope;
-export type EventException = web3n.ipc.EventException;
-export type RequestEnvelope<T> = web3n.ipc.RequestEnvelope<T>;
-export type ReplyEnvelope<T> = web3n.ipc.ReplyEnvelope<T>;
 
-export namespace events {
-
-	export namespace subscribe {
-
-		export const REQ_NAME = 'subscribe';
-
+export function startPeriodicConditionalTriggerProc(
+	shouldTrigger: () => boolean,
+	trigger: () => void,
+	timeoutSecond: number
+): (() => void) {
+	function checkAndTrigger() {
+		if (!procIsON) {
+			return;
+		}
+		if (shouldTrigger()) {
+			trigger();
+		}
+		setNext();
 	}
-	Object.freeze(subscribe);
 
-	export namespace unsubscribe {
-
-		export const REQ_NAME = 'unsubscribe';
-
+	let triggerTime: ReturnType<typeof setTimeout>|undefined = undefined;
+	function setNext() {
+		triggerTime = setTimeout(checkAndTrigger, timeoutSecond*1000);
+		if (typeof triggerTime === 'object') {
+			triggerTime.unref?.();
+		}
 	}
-	Object.freeze(unsubscribe);
 
+	let procIsON = true;
+	setNext();
+
+	return () => {
+		procIsON = false;
+		clearTimeout(triggerTime);
+	};
 }
-Object.freeze(events);
+
 
 Object.freeze(exports);

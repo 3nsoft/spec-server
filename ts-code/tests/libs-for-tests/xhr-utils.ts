@@ -128,9 +128,9 @@ export function doBinaryRequest<T>(opts: RequestOpts,
 		for (const arr of bytes) {
 			fifo.push(arr);
 		}
-		req.xhr.send(fifo.getBytes(undefined));
+		req.xhr.send(fifo.getBytes(undefined) as any);
 	} else {
-		req.xhr.send(bytes);
+		req.xhr.send(bytes as any);
 	}
 	return req.promise;
 }

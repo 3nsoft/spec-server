@@ -18,7 +18,7 @@
 import * as https from "https";
 import { sslOpts } from '../../mock/tls-options';
 import { AppWithWSs } from '../../lib-server/web-sockets/app';
-import { sleep } from "../../lib-common/processes";
+import { sleep } from "../../lib-common/processes/sleep";
 
 // allow client test calls to trust above self-signed cert
 https.globalAgent.options.ca = sslOpts.cert;
