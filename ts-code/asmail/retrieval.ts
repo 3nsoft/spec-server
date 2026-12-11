@@ -1,5 +1,5 @@
 /*
- Copyright (C) 2015 - 2016, 2025 3NSoft Inc.
+ Copyright (C) 2015 - 2016, 2025 - 2026 3NSoft Inc.
  
  This program is free software: you can redistribute it and/or modify it under
  the terms of the GNU General Public License as published by the Free Software
@@ -29,16 +29,19 @@ import { deleteMsg } from './routes/retrieval/remove-message';
 import { getMsgObj } from './routes/retrieval/get-message-obj';
 import * as api from '../lib-common/service-api/asmail/retrieval';
 import { addMailerIdLoginRoutes } from '../lib-server/mid-access';
+import { Configurations } from '../services';
+import { makeWebRTCInfoApp } from '../webrtc-info/webrtc-info-route-app';
 
 const WS_PING_PERIOD_MILLIS = 2*60*1000;
 
 export function makeApp(
-	domain: string, sessions: SessionsFactory, recipients: MsgRetrieval, midAuthorizer: MidAuthorizer
+	domain: string, sessions: SessionsFactory, recipients: MsgRetrieval, midAuthorizer: MidAuthorizer,
+	webrtcInfo: Configurations['webrtcInfo']
 ): AppWithWSs {
 	
 	const app = new AppWithWSs();
 	
-	setHttpPart(app.http, domain, sessions, recipients, midAuthorizer);
+	setHttpPart(app.http, domain, sessions, recipients, midAuthorizer, webrtcInfo);
 	setWSPart(app, sessions, recipients);
 
 	return app;
@@ -61,7 +64,8 @@ function setWSPart(app: AppWithWSs, sessions: SessionsFactory, recipients: MsgRe
 }
 
 function setHttpPart(
-	app: Express, domain: string, sessions: SessionsFactory, recipients: MsgRetrieval, midAuthorizer: MidAuthorizer
+	app: Express, domain: string, sessions: SessionsFactory, recipients: MsgRetrieval, midAuthorizer: MidAuthorizer,
+	webrtcInfo: Configurations['webrtcInfo']
 ): void {
 	app.disable('etag');
 	
@@ -91,6 +95,9 @@ function setHttpPart(
 	app.get('/'+api.msgObj.EXPRESS_URL_END,
 		getMsgObj(recipients.getObj)
 	);
+
+	app.use(makeWebRTCInfoApp(webrtcInfo));
+
 }
 
 Object.freeze(exports);

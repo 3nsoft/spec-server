@@ -52,9 +52,13 @@ function setupStaticEntryRoute(app: Express): void {
 	
 }
 
+export interface StaticWebRTCInfo {
+	iceServers: RTCIceServer[];
+}
+
 export function makeASMailApp(
 	rootFolder: string, domain: string, midAuthorizer: MidAuthorizer,
-	errLogger?: ErrLogger
+	errLogger?: ErrLogger, webrtcInfo?: StaticWebRTCInfo
 ): AppWithWSs {
 	
 	const app = new AppWithWSs();
@@ -73,7 +77,7 @@ export function makeASMailApp(
 	
 	app.use(PATHS.retrieval,
 		makeRetrievalApp(
-			domain, recipientsSessions, recipients.retrieval, midAuthorizer
+			domain, recipientsSessions, recipients.retrieval, midAuthorizer, webrtcInfo
 		)
 	);
 	

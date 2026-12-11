@@ -1,5 +1,5 @@
 /*
- Copyright (C) 2015, 2017, 2019, 2025 3NSoft Inc.
+ Copyright (C) 2015, 2017, 2019, 2025 - 2026 3NSoft Inc.
  
  This program is free software: you can redistribute it and/or modify it under
  the terms of the GNU General Public License as published by the Free Software
@@ -191,6 +191,22 @@ export namespace msgObj {
 
 }
 Object.freeze(msgObj);
+
+export namespace webrtcInfo {
+
+	export const EXPRESS_URL_END = 'webrtc/info';
+
+	export interface Reply {
+		iceServers?: RTCIceServer[];
+	}
+
+	export const SC = {
+		ok: 200,
+	};
+	Object.freeze(SC);
+
+}
+Object.freeze(webrtcInfo);
 
 export interface ErrorReply {
 	error: string;

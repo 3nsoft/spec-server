@@ -1,5 +1,5 @@
 /*
- Copyright (C) 2019 3NSoft Inc.
+ Copyright (C) 2019, 2026 3NSoft Inc.
  
  This program is free software: you can redistribute it and/or modify it under
  the terms of the GNU General Public License as published by the Free Software
@@ -26,9 +26,23 @@ import { uintFrom8Bytes, uintTo8Bytes, V1_FILE_START } from './v1-obj-file-forma
 import { createReadStream } from 'fs';
 import { ObjVersionBytesLayout, FiniteSegsChunk } from './file-layout';
 
+
+const FD_TIMEOUT_MILLIS = 5 * 1000;
+
+
 export class ObjVersionFile {
 
-	private readonly writeProc = new SingleProc();
+	private static readonly registry = {
+		justUsedFDs: new Set<ObjVersionFile>(),
+		previouslyUsedFDs: undefined as Set<ObjVersionFile>|undefined,
+		fdClosingProc: setTimeout(
+			() => ObjVersionFile.scheduleNextClosingOfFDs(), FD_TIMEOUT_MILLIS
+		).unref()
+	}
+
+	private readonly fdOpsProc = new SingleProc();
+	private wrFD: number|undefined = undefined;
+	private roFD: number|undefined = undefined;
 
 	private constructor(
 		private path: string,
@@ -48,7 +62,7 @@ export class ObjVersionFile {
 			}
 			throw err;
 		} finally {
-			await fs.close(fd).catch(err => {});
+			await fs.close(fd).catch(noop);
 		}
 	}
 
@@ -59,10 +73,47 @@ export class ObjVersionFile {
 	}
 
 	moveFile(newPath: string): Promise<void> {
-		return this.writeProc.startOrChain(async () => {
+		return this.fdOpsProc.startOrChain(async () => {
+			await this.closeFDs();
 			await fs.rename(this.path, newPath);
 			this.path = newPath;
 		});
+	}
+
+	private async closeFDs(): Promise<void> {
+		const { justUsedFDs: justOpenedFDs, previouslyUsedFDs: previouslyOpenedFDs } = ObjVersionFile.registry;
+		justOpenedFDs.delete(this);
+		previouslyOpenedFDs?.delete(this);
+		const { wrFD, roFD } = this;
+		this.wrFD = undefined;
+		this.roFD = undefined;
+		if (wrFD !== undefined) {
+			await fs.close(wrFD).catch(noop);
+		}
+		if (roFD !== undefined) {
+			await fs.close(roFD).catch(noop);
+		}
+	}
+
+	private static async scheduleNextClosingOfFDs() {
+		const registry = ObjVersionFile.registry;
+		const fdsToClose = registry.previouslyUsedFDs;
+		registry.previouslyUsedFDs = registry.justUsedFDs;
+		registry.justUsedFDs = new Set();
+		if (!fdsToClose) {
+			return;
+		}
+		for (const ovf of fdsToClose) {
+			if (ovf.fdOpsProc.isProcessing()
+			|| registry.previouslyUsedFDs.has(ovf)
+			|| registry.justUsedFDs.has(ovf)) {
+				continue;
+			}
+			await ovf.fdOpsProc.addStarted(ovf.closeFDs());
+		}
+		registry.fdClosingProc = setTimeout(
+			() => ObjVersionFile.scheduleNextClosingOfFDs(), FD_TIMEOUT_MILLIS
+		).unref();
 	}
 
 	changePathWithoutFileMove(newPath: string): void {
@@ -70,11 +121,16 @@ export class ObjVersionFile {
 	}
 
 	removeFile(): Promise<void> {
-		return this.writeProc.startOrChain(() => fs.unlink(this.path));
+		return this.fdOpsProc.startOrChain(async () => {
+			await this.closeFDs();
+			await fs.unlink(this.path);
+		});
 	}
 
 	saveLayout(): Promise<void> {
-		return this.withRWFile(fd => this.recordLayout(fd));
+		return this.withRWFile(async fd => {
+			await this.recordLayout(fd);
+		});
 	}
 
 	private async recordLayout(fd: number): Promise<void> {
@@ -86,17 +142,21 @@ export class ObjVersionFile {
 	}
 
 	private withRWFile<T>(action: (fd: number) => Promise<T>): Promise<T> {
-		return this.writeProc.startOrChain(async () => {
-			const fd = await fs.open(this.path, 'r+')
+		return this.fdOpsProc.startOrChain(async () => {
+			const fd = await this.getOrOpenRW();
+			ObjVersionFile.registry.justUsedFDs.add(this);
+			return await action(fd);
+		});
+	}
+
+	private async getOrOpenRW(): Promise<number> {
+		if (this.wrFD === undefined) {
+			this.wrFD = await fs.open(this.path, 'r+')
 			.catch(exc => {
 				throw errWithCause(exc, `Can't open obj version file ${this.path}`);
 			});
-			try {
-				return await action(fd);
-			} finally {
-				await fs.close(fd).catch(err => {});
-			}
-		});
+		}
+		return this.wrFD;
 	}
 
 	getTotalSegsLen(): number {
@@ -140,15 +200,21 @@ export class ObjVersionFile {
 	}
 
 	private async withROFile<T>(action: (fd: number) => Promise<T>): Promise<T> {
-		const fd = await fs.open(this.path, 'r')
-		.catch(exc => {
-			throw errWithCause(exc, `Can't open obj version file ${this.path}`);
-		});
-		try {
+		return this.fdOpsProc.startOrChain(async () => {
+			const fd = await this.getOrOpenRO();
+			ObjVersionFile.registry.justUsedFDs.add(this);
 			return await action(fd);
-		} finally {
-			await fs.close(fd).catch(err => {});
+		});
+	}
+
+	private async getOrOpenRO(): Promise<number> {
+		if (this.roFD === undefined) {
+			this.roFD = await fs.open(this.path, 'r')
+			.catch(exc => {
+				throw errWithCause(exc, `Can't open obj version file ${this.path}`);
+			});
 		}
+		return this.roFD;
 	}
 
 	getHeaderLen(): number|undefined {
@@ -321,6 +387,8 @@ async function recordLayoutOffsetInV1(fd: number, ofs: number): Promise<void> {
 		throw errWithCause(exc, `Can't record layout offset in obj file`);
 	});
 }
+
+function noop() {}
 
 
 Object.freeze(exports);

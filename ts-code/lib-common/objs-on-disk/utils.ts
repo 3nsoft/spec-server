@@ -94,7 +94,7 @@ export async function streamToObjFile(
 				chunk = value;
 			}
 
-			const bytesToSelect = chunk!.len - (buf.length + chunkBytesWritten)
+			const bytesToSelect = chunk!.len - (buf.length + chunkBytesWritten);
 			const bytes = data.subarray(ofsInData, ofsInData + bytesToSelect);
 			ofsInData += bytes.length;
 			buf.push(bytes);

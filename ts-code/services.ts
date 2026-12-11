@@ -62,6 +62,9 @@ export interface Configurations {
 		asmail?: string;
 		"3nstorage"?: string;
 	};
+	webrtcInfo?: {
+		iceServers: RTCIceServer[];
+	};
 }
 
 export type OwnWellKnown = Configurations['wellKnown3NWeb'];
@@ -94,7 +97,8 @@ export function servicesApp(
 	if (conf.enabledServices.asmail) {
 		app.use('/asmail', makeASMailApp(
 			conf.rootFolder, conf.domain, midAuthorizer,
-			(errLogger === 'console') ? makeErrLoggerToConsole('ASMail') : errLogger
+			(errLogger === 'console') ? makeErrLoggerToConsole('ASMail') : errLogger,
+			conf.webrtcInfo
 		));
 		if (logSetup === 'console') {
 			console.log(`Enabled ASMail service with provider domain ${conf.domain}`);
