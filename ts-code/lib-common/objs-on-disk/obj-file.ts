@@ -25,6 +25,7 @@ import { Layout } from 'xsp-files';
 import { uintFrom8Bytes, uintTo8Bytes, V1_FILE_START } from './v1-obj-file-format';
 import { createReadStream } from 'fs';
 import { ObjVersionBytesLayout, FiniteSegsChunk } from './file-layout';
+import { platform } from 'os';
 
 
 const FD_TIMEOUT_MILLIS = 5 * 1000;
@@ -145,7 +146,13 @@ export class ObjVersionFile {
 		return this.fdOpsProc.startOrChain(async () => {
 			const fd = await this.getOrOpenRW();
 			ObjVersionFile.registry.justUsedFDs.add(this);
-			return await action(fd);
+			try {
+				return await action(fd);
+			} finally {
+				if (platform() === 'win32') {
+					await this.closeFDs();
+				}
+			}
 		});
 	}
 
@@ -203,7 +210,13 @@ export class ObjVersionFile {
 		return this.fdOpsProc.startOrChain(async () => {
 			const fd = await this.getOrOpenRO();
 			ObjVersionFile.registry.justUsedFDs.add(this);
-			return await action(fd);
+			try {
+				return await action(fd);
+			} finally {
+				if (platform() === 'win32') {
+					await this.closeFDs();
+				}
+			}
 		});
 	}
 
